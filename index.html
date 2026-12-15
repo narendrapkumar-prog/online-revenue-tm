@@ -45,8 +45,8 @@ input,select,textarea{width:100%;padding:8px;border:1px solid var(--line);border
 .empty{color:var(--mut);font-size:13px;padding:8px 0}.src{font-size:11px;color:#888}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:10}
 .v-Scale{color:var(--ok);font-weight:600}.v-Stop{color:var(--L);font-weight:600}.v-Retest{color:var(--C);font-weight:600}
-@media(max-width:800px){.app{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto;padding:8px}nav h1,nav .sub{display:none}nav .who{margin:0}
-.g3,.g2,.cols,.row,.row3{grid-template-columns:1fr}main{padding:16px}}
+@media(max-width:800px){body{font-size:15px}.app{grid-template-rows:auto 1fr;min-height:0}main{min-width:0;overflow-x:hidden}.wkgrid{grid-template-columns:1fr!important}nav{align-items:center}nav .who label{display:none!important}nav .who{white-space:nowrap;display:flex;gap:6px;align-items:center}nav .who select{width:auto;margin:0}.task{flex-wrap:wrap}table{display:block;overflow-x:auto}.mbox{width:100vw;max-height:100vh;border-radius:0}nav{position:sticky;top:0;z-index:5}nav a{white-space:nowrap}nav input,nav button{display:none}.right{flex-wrap:wrap}.app{grid-template-columns:1fr}nav{flex-direction:row;overflow:auto;padding:8px}nav h1,nav .sub{display:none}nav .who{margin:0}
+.g3,.g2,.cols,.row,.row3{grid-template-columns:1fr}main{padding:12px}#fab{display:block!important}}
 </style>
 </head>
 <body>
@@ -70,7 +70,7 @@ input,select,textarea{width:100%;padding:8px;border:1px solid var(--line);border
 <main id="v"></main>
 </div>
 <div class="modal" id="m"><div class="mbox" id="mb"></div></div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"></div><button id="fab" class="btn p" onclick="quick()" style="display:none;position:fixed;right:16px;bottom:16px;border-radius:28px;padding:14px 18px;font-size:16px;z-index:8;box-shadow:0 4px 12px rgba(0,0,0,.2)">+ Add</button>
 <script>
 const TODAY=(()=>{const x=new Date();x.setHours(9,0,0,0);return x})();let mineOnly=false;let dF={per:'week',who:'All',q:'',open:{}};const WIP=10;let rDone={};
 const PEOPLE=['Narendra','Ashok','Gyanendra'];
@@ -81,7 +81,7 @@ const T=(t,o,g,c,due,x={})=>({id:++id,t,o,g,c,due:d(due),st:'todo',src:'Manual',
 let tasks=[];
 let inbox=[];
 let MT=[];let WT=[];let refl=[];
-let laundry=[];let feed=[];let feedDone={};let syncUrls={};let syncing=false;
+let laundry=[];let feed=[];let feedDone={};let syncUrls={};let syncing=false;let act=[];let undoState=null,undoMsg='';let bulk=false,sel=new Set();
 const KW=[[/momo|combo|protein|menu|launch|swish|nikku|add-on|8 pack|16 pack/i,'G4'],[/growmaxx|sgm|m\+1|gm2/i,'G3'],[/ads?\b|discount|slab|roi|deduction|cpc|budget/i,'G2'],[/dashboard|automation|report card|coach/i,'G5'],[/hiring|hire|interview|handover|webinar|team/i,'G6'],[/aop|gmv|sales|aov|revenue|store|ondc|blinkit|flipkart|rapido/i,'G1']];
 const OWN=[[/report|analysis|data|reconcil|baseline|cohort|dashboard|market share|pnl/i,'Gyanendra'],[/onboard|listing|mailer|franchise|tagging|hygiene|ticket|price update|live/i,'Ashok']];
 function suggest(x){const kg=(KW.find(k=>k[0].test(x.t))||[,'G1'])[1];const g=GOALS.find(z=>z.id===kg)?kg:(GOALS[0]||{}).id||'';const day=TODAY.getDate(),pace=Math.round(day/30*100);
@@ -121,13 +121,14 @@ let impacts=[
 impacts.forEach(x=>tasks.push(T(x.t,'Narendra',null,'R',x.e,{src:'Learnings (history)',st:'done',doneAt:x.e+'T18:00:00',card:{h:'',p:x.p,stores:x.stores,s:x.s,e:x.e,sales:x.sales,margin:x.margin,funnel:x.funnel,v:x.v,l:x.l}})));
 const me=()=>document.getElementById('me').value;
 const days=t=>Math.round((t.due-TODAY)/864e5);
-const score=t=>t.boost*15+CAT[t.c][1]+(days(t)<0?25:days(t)===0?20:days(t)<=3?10:0)+(t.g?10:0);
+const score=t=>(t.wait?-30:0)+t.boost*15+CAT[t.c][1]+(isLate(t)?25:days(t)===0?20:days(t)<=3?10:0)+(t.g?10:0);
 const fmt=dt=>dt.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
-const dueTxt=t=>{const n=days(t);return n<0?`<span class="late">${-n}d late</span>`:n===0?'<b>Today</b>':n===1?'Tomorrow':fmt(t.due)};
+const isLate=t=>days(t)<0&&!(t.wait&&(!t.fu||new Date(t.fu+'T23:59')>=TODAY));
+const dueTxt=t=>{if(t.wait)return `<span class="tag tC">⏳ waiting on ${esc(t.wait)}${t.fu?' · follow up '+fmt(new Date(t.fu)):''}</span>`;const n=days(t);return n<0?`<span class="late">${-n}d late</span>`:n===0?'<b>Today</b>':n===1?'Tomorrow':fmt(t.due)};
 const open=()=>tasks.filter(t=>t.st!=='done');const vis=()=>open().filter(t=>!mineOnly||t.o===me());
-function row(t){return `<div class="task" draggable="true" ondragstart="event.dataTransfer.setData('id',${t.id})"><div class="chk" title="Mark done" onclick="done(${t.id})"></div><div class="t"><div class="ti" style="cursor:pointer" onclick="detail(${t.id})">${t.t}</div>
-<div class="meta"><span class="score">${score(t)}</span><span class="tag t${t.c}">${CAT[t.c][0]}</span>${t.g?`<span class="tag">${t.g}</span>`:''}<span>${t.o}</span><span>· ${dueTxt(t)}</span>${t.presence?'<span class="tag">Presence only</span>':''}${t.needAtt?'<span class="tag tL">📎 Attachment required</span>':''}${t.att.length?`<span class="tag">📎 ${t.att.length}</span>`:''}${t.card?'<span class="tag tR">Impact card</span>':''}${t.boost?`<span class="tag">pinned ${t.boost>0?'+':''}${t.boost}</span>`:''}<span class="src">· ${t.src}</span></div></div>
-<div style="display:flex;flex-direction:column;gap:2px"><button class="btn s" title="Move up" onclick="bump(${t.id},1)">▲</button><button class="btn s" title="Move down" onclick="bump(${t.id},-1)">▼</button></div></div>`}
+function row(t){return `<div class="task" draggable="true" ondragstart="event.dataTransfer.setData('id',${t.id})">${bulk?`<input type="checkbox" style="width:auto;margin-top:3px" ${sel.has(t.id)?'checked':''} onchange="this.checked?sel.add(${t.id}):sel.delete(${t.id});render()">`:''}${t.o===actor()?`<div class="chk" title="Mark done" onclick="done(${t.id})"></div>`:`<div class="chk" title="Only ${t.o} can close" style="opacity:.25;cursor:not-allowed" onclick="ownerOK('${t.o}')"></div>`}<div class="t"><div class="ti" style="cursor:pointer" onclick="detail(${t.id})">${t.t}</div>
+<div class="meta"><span class="score">${score(t)}</span><span class="tag t${t.c}">${CAT[t.c][0]}</span>${t.g?`<span class="tag">${t.g}</span>`:''}<span>${t.o}</span><span>· ${dueTxt(t)}</span>${t.presence?'<span class="tag">Presence only</span>':''}${t.needAtt?`<span class="tag tL">📎 Attachment required${t.att.length?' ✓':''}</span>`:''}${t.att.length?`<span class="tag">📎 ${t.att.length}</span>`:''}${t.card?'<span class="tag tR">Impact card</span>':''}${t.boost?`<span class="tag">pinned ${t.boost>0?'+':''}${t.boost}</span>`:''}${(t.cl||[]).length?`<span class="tag">☑ ${t.cl.filter(x=>x.d).length}/${t.cl.length}</span>`:''}${t.rep?`<span class="tag">🔁 ${t.rep}</span>`:''}<span class="src">· ${t.src}</span></div>${(t.log||[]).length?`<div class="src" style="margin-top:2px">💬 ${esc(t.log[t.log.length-1].txt).slice(0,90)} <i>(${t.log[t.log.length-1].by}, ${fmt(new Date(t.log[t.log.length-1].at))})</i></div>`:''}</div>
+<div style="display:flex;flex-direction:column;gap:2px"><button class="btn s" title="Snooze" onclick="snoozeMenu(${t.id})">💤</button><button class="btn s" title="Delete" onclick="delTask(${t.id})">🗑</button><button class="btn s" title="Move up" onclick="bump(${t.id},1)">▲</button><button class="btn s" title="Move down" onclick="bump(${t.id},-1)">▼</button></div></div>`}
 function list(arr,empty='Nothing here'){return arr.length?arr.sort((a,b)=>score(b)-score(a)).map(row).join(''):`<div class="empty">${empty}</div>`}
 const V={
 backup(){return `<h2>Backup & restore</h2><p class="lead">Your data is saved automatically. Extra safety: an hourly snapshot is kept for 30 days, and you can download your own copy any time.</p>
@@ -137,25 +138,28 @@ backup(){return `<h2>Backup & restore</h2><p class="lead">Your data is saved aut
 search,
 reflect(){const R=refl.filter(r=>!mineOnly||r.o===me()).sort((a,b)=>b.d.localeCompare(a.d));return `<h2>Reflections</h2><p class="lead">Daily 2-minute check-outs. Friday ones are the weekly review.</p><div class="card"><table><tr><th>Date</th><th>Who</th><th>Win</th><th>Blocker</th><th>Next</th></tr>${R.map(r=>`<tr><td>${r.d}${r.fri?' ★':''}</td><td>${r.o}</td><td>${esc(r.win)}</td><td>${esc(r.block)}</td><td>${esc(r.next)}</td></tr>`).join('')||'<tr><td colspan=5 class="empty">No reflections yet. Fill one on Today.</td></tr>'}</table></div>`},
 today(){const mine=open().filter(t=>t.o===me());const top=[...mine].sort((a,b)=>score(b)-score(a)).slice(0,3);
- const late=mine.filter(t=>days(t)<0),wk=mine.filter(t=>days(t)>=0&&days(t)<=4);
+ const late=mine.filter(t=>isLate(t)),wk=mine.filter(t=>days(t)>=0&&days(t)<=4),tod=mine.filter(t=>days(t)===0&&!t.wait&&!top.includes(t)),others=open().filter(t=>t.o!==me()&&days(t)<=0&&!t.wait);
  const mon=TODAY.getDay()===1,fri=TODAY.getDay()===5;
  return `<h2>Good morning, ${me()}</h2><p class="lead">${TODAY.toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</p>
  ${mon?`<div class="banner"><b>Monday: set the week.</b> ${late.length} overdue to clear or re-date, ${inbox.length} in Inbox to approve, ${wk.length} due this week. ${laundry.filter(x=>!x.parked&&suggest(x).hot).length} laundry ideas link to goals behind pace. Pick your 3 big rocks below. <button class="btn s" onclick="location.hash='laundry'">Laundry</button> <button class="btn s p" onclick="location.hash='week'">Open Week board</button></div>`:''}
  ${fri?`<div class="banner"><b>Friday review.</b> Close out, add Impact Cards, plan Monday.</div>`:''}
- <div class="grid g2"><div class="card"><h3>Top 3 today</h3>${list(top,'All clear')}</div>
+ <div class="grid g2"><div class="card"><h3>Top 3 today</h3>${list(top.filter(t=>!t.wait),'All clear')}${mine.filter(t=>t.wait).length?`<h3 style="margin-top:14px">⏳ Waiting on others · ${mine.filter(t=>t.wait).length}</h3>${mine.filter(t=>t.wait).sort((a,b)=>(a.fu||'').localeCompare(b.fu||'')).map(row).join('')}`:''}</div>
  <div class="card"><h3>Your numbers</h3><div class="kpi">${mine.length}</div><div class="kl">open tasks</div><br>
  <div class="kpi late">${late.length}</div><div class="kl">overdue</div><br><div class="kpi">${impactRate()}%</div><div class="kl">closed tasks with an Impact Card (target 70%)</div></div></div>
  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Overdue</h3>${list(late,'No overdue tasks')}</div>
  <div class="card"><h3>Today's meetings</h3>${meetCard()}</div></div>
  <div class="grid g2" style="margin-top:14px"><div class="card"><h3>Reflection</h3>${reflCard()}</div><div class="card"><h3>Mail</h3><div class="kl">${mailRows().length} mails need action.</div><div class="right"><button class="btn s" onclick="location.hash='inbox'">Open Inbox</button></div></div></div></div>
- <div class="card" style="margin-top:14px"><h3>Rest of this week</h3>${list(wk.filter(t=>!top.includes(t)))}</div>
+ <div class="card" style="margin-top:14px"><h3>Also due today · ${tod.length}</h3>${list(tod,'Nothing else due today')}</div>
+ <div class="card" style="margin-top:14px"><h3>Later this week</h3>${list(wk.filter(t=>!top.includes(t)&&days(t)>0))}</div>
+ ${me()==='Narendra'&&others.length?`<div class="card" style="margin-top:14px"><h3>Team · due today or late · ${others.length}</h3>${list(others)}</div>`:''}
  <div style="margin-top:14px"><button class="btn p" onclick="addTask()">+ New task</button></div>`},
 week(){const mon=new Date(TODAY);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));const ds=[0,1,2,3,4].map(i=>{const x=new Date(mon);x.setDate(x.getDate()+i);return x});
  const key=x=>x.toDateString();const a=vis();const fri=ds[4];
  const col=(title,arr,drop)=>`<div class="card dz" ondragover="event.preventDefault();this.style.outline='2px dashed var(--acc)'" ondragleave="this.style.outline=''" ondrop="this.style.outline='';moveTo(+event.dataTransfer.getData('id'),'${drop}')"><h3>${title} · ${arr.length}</h3>${list(arr,'Drop tasks here')}</div>`;
  const wk=ds[0].toISOString().slice(0,10);const W=WT.filter(w=>w.w===wk&&(!mineOnly||w.o===me()));
- return `<h2>Week board · ${fmt(ds[0])}–${fmt(fri)}</h2><div class="card" style="margin:10px 0 14px"><h3>This week's targets · ${W.filter(w=>w.done).length}/${W.length} done <button class="btn s" style="float:right" onclick="addWT('${wk}')">+ Add weekly target</button></h3>${W.map(w=>`<div class="task"><input type="checkbox" style="width:auto" ${w.done?'checked':''} onchange="togWT('${w.id}')"><div class="t"><span style="${w.done?'text-decoration:line-through;color:#999':''}">${esc(w.t)}</span><div class="meta">${w.o}${w.mt?' · '+esc((MT.find(m=>m.id===w.mt)||{}).t||''):''}</div></div><a href="#" onclick="event.preventDefault();delWT('${w.id}')">✕</a></div>`).join('')||'<div class="empty">Set 3–5 outcomes for this week (Monday).</div>'}</div><p class="lead">Drag a task to another day to re-date it. ▲▼ to re-rank within the day. ${mineOnly?'Showing only '+me()+'\'s tasks.':'Showing everyone.'}</p>
- <div style="display:grid;grid-template-columns:repeat(7,minmax(200px,1fr));gap:10px;overflow-x:auto">
+ const bb=`<div style="margin:6px 0 10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn s ${bulk?'p':''}" onclick="bulk=!bulk;sel.clear();render()">${bulk?'Done selecting':'☑ Select multiple'}</button>${bulk?`<span class="kl">${sel.size} selected</span><input type="date" id="bkd" style="width:150px;padding:4px"><button class="btn s" onclick="bulkDo('date')">Re-date</button><select id="bko" style="width:130px;padding:4px">${PEOPLE.map(p=>`<option>${p}</option>`)}</select><button class="btn s" onclick="bulkDo('owner')">Reassign</button><button class="btn s" onclick="bulkDo('close')">Close</button><button class="btn s" style="color:var(--L)" onclick="bulkDo('del')">Delete</button>`:''}</div>`;
+ return `<h2>Week board · ${fmt(ds[0])}–${fmt(fri)}</h2>${bb}<div class="card" style="margin:10px 0 14px"><h3>This week's targets · ${W.filter(w=>w.done).length}/${W.length} done <button class="btn s" style="float:right" onclick="addWT('${wk}')">+ Add weekly target</button></h3>${W.map(w=>`<div class="task"><input type="checkbox" style="width:auto" ${w.done?'checked':''} onchange="togWT('${w.id}')"><div class="t"><span style="${w.done?'text-decoration:line-through;color:#999':''}">${esc(w.t)}</span>${w.done&&w.res?`<div class=\"src\">✔ ${esc(w.res)}${w.card?` · <span class=\"v-${w.card.v}\">${w.card.v}</span>: ${esc(w.card.l)}`:''}${w.att?` · <a href=\"${esc(w.att)}\" target=\"_blank\" rel=\"noopener\">📎 proof</a>`:''}</div>`:''}<div class="meta">${w.o}${w.mt?' · '+esc((MT.find(m=>m.id===w.mt)||{}).t||''):''}</div></div><a href="#" onclick="event.preventDefault();delWT('${w.id}')">✕</a></div>`).join('')||'<div class="empty">Set 3–5 outcomes for this week (Monday).</div>'}</div><p class="lead">Drag a task to another day to re-date it. ▲▼ to re-rank within the day. ${mineOnly?'Showing only '+me()+'\'s tasks.':'Showing everyone.'}</p>
+ <div class="wkgrid" style="display:grid;grid-template-columns:repeat(7,minmax(200px,1fr));gap:10px;overflow-x:auto">
  ${col('Overdue',a.filter(t=>t.due<ds[0]),'')}
  ${ds.map(x=>col(x.toLocaleDateString('en-IN',{weekday:'short',day:'numeric'})+(key(x)===key(TODAY)?' (today)':''),a.filter(t=>key(t.due)===key(x)),x.toISOString().slice(0,10))).join('')}
  ${col('Later',a.filter(t=>t.due>new Date(fri.getTime()+864e5)),'later')}</div>`},
@@ -232,10 +236,16 @@ impact(){return `<h2>Impact Log</h2><p class="lead">Every experiment or change, 
  <input placeholder="Search: platform, store, lever…" oninput="filt(this.value)" style="max-width:360px;margin-bottom:12px">
  <div class="card"><table id="it"><tr><th>Task</th><th>Platform</th><th>Stores</th><th>Dates</th><th>Sales</th><th>Margin</th><th>Funnel</th><th>Verdict</th><th>Learning</th><th>📎</th></tr>
  ${impacts.map(x=>`<tr><td><b>${x.t}</b></td><td>${x.p}</td><td>${x.stores}</td><td>${x.s} → ${x.e}</td><td>${x.sales}</td><td>${x.margin}</td><td>${x.funnel}</td><td class="v-${x.v}">${x.v}</td><td>${x.l}</td><td>${x.att||''}</td></tr>`).join('')}</table></div>`},
-team(){return `<h2>Team</h2><p class="lead">Load, slippage and close quality per person.</p><div class="grid g3">${PEOPLE.map(p=>{const a=tasks.filter(t=>t.o===p),o=a.filter(t=>t.st!=='done');
- return `<div class="card"><h3>${p}</h3><div class="kpi">${o.length}</div><div class="kl">open</div><br><div class="kpi late">${o.filter(t=>days(t)<0).length}</div><div class="kl">overdue (owner reminded + escalated to you)</div><br>
- <div class="kl">${p==='Ashok'?'Ops execution':p==='Gyanendra'?'Data & analytics · on notice → Revenue Associate':'Head of Online Revenue'}</div></div>`}).join('')}</div>
- </div>`}
+team(){const mon=new Date(TODAY);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));mon.setHours(0,0,0,0);const sun=new Date(mon);sun.setDate(sun.getDate()+7);const wk=mon.toISOString().slice(0,10);
+ const inWk=x=>x>=mon&&x<sun;
+ const sc=p=>{const mine=tasks.filter(t=>t.o===p),planned=mine.filter(t=>inWk(t.due)),closed=mine.filter(t=>t.st==='done'&&t.doneAt&&inWk(new Date(t.doneAt))&&!t.dropped),ontime=closed.filter(t=>new Date(t.doneAt)<=new Date(t.due.getTime()+864e5)),W=WT.filter(w=>w.w===wk&&w.o===p),nonP=closed.filter(t=>!t.presence);
+  return {open:mine.filter(t=>t.st!=='done').length,late:mine.filter(t=>t.st!=='done'&&isLate(t)).length,wait:mine.filter(t=>t.st!=='done'&&t.wait).length,planned:planned.length,closed:closed.length,ontime:closed.length?Math.round(ontime.length/closed.length*100):0,wt:W.filter(w=>w.done).length+'/'+W.length,card:nonP.length?Math.round(nonP.filter(t=>t.card).length/nonP.length*100):0,goal:closed.length?Math.round(closed.filter(t=>t.g).length/closed.length*100):0}};
+ const S=PEOPLE.map(p=>[p,sc(p)]);const A=act.filter(a=>!mineOnly||a.by===me()).slice(0,60);
+ return `<h2>Team</h2><p class="lead">Weekly scorecard (${fmt(mon)}–${fmt(new Date(sun-864e5))}) and live activity. Use it in Friday review and 1:1s.</p>
+ <div class="card"><h3>Scorecard · this week</h3><table><tr><th>Person</th><th>Open</th><th>Overdue</th><th>Waiting</th><th>Closed / planned</th><th>On time</th><th>Weekly targets</th><th>Impact Cards</th><th>Goal-linked work</th></tr>
+ ${S.map(([p,x])=>`<tr><td><b>${p}</b></td><td>${x.open}</td><td class="${x.late?'late':''}">${x.late}</td><td>${x.wait}</td><td>${x.closed} / ${x.planned}</td><td>${x.ontime}%</td><td>${x.wt}</td><td>${x.card}%</td><td>${x.goal}%</td></tr>`).join('')}</table>
+ <div class="src" style="margin-top:6px">Goal-linked work = share of closed tasks tied to a quarter goal (the rest is firefighting). Target: 60%+.</div></div>
+ <div class="card" style="margin-top:14px"><h3>Activity</h3>${A.map(a=>`<div class="task"><div style="width:120px" class="src">${new Date(a.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div><div class="t"><b>${a.by}</b> ${esc(a.txt)}</div></div>`).join('')||'<div class="empty">Activity shows up here as the team adds, updates and closes tasks.</div>'}</div>`}
 };
 function impactRate(){const c=tasks.filter(t=>t.st==='done'&&!t.presence);return c.length?Math.round(c.filter(t=>t.card).length/c.length*100):0}
 /* ===== CONFIG: fill these after creating Supabase project (see README) ===== */
@@ -243,17 +253,17 @@ const CFG={supabaseUrl:'https://jgkinupyppqndkqicgnj.supabase.co',supabaseKey:'e
  bsUrl:'https://kgoebdpbgwteebberznw.supabase.co',bsKey:'sb_publishable_jyzri7Cq_iAscQWpAI6PmA_u3fMJmyO',bsOwners:{'Narendra':'Narendra P Kumar','Ashok':'Ashok Kumar Yadav','Gyanendra':'Gyanendra Kumar'}};
 let sb=null,saveT_=null,loading=false;
 const CID=Math.random().toString(36).slice(2);let lastSaved='';
-function pack(){return {v:2,tasks:tasks.map(t=>({...t,due:t.due.toISOString()})),inbox,rDone,BS,id,laundry,GOALS,MT,WT,refl,feedDone,syncUrls}}
-function unpack(o){tasks=(o.tasks||[]).map(t=>({...t,due:new Date(t.due)}));inbox=o.inbox||[];rDone=o.rDone||{};if(o.BS)BS.splice(0,BS.length,...o.BS);id=o.id||id;laundry=o.laundry||[];GOALS=o.GOALS||[];MT=Array.isArray(o.MT)&&typeof o.MT[0]!=='number'?o.MT:[];WT=o.WT||[];refl=o.refl||[];feedDone=o.feedDone||{};syncUrls=o.syncUrls||{}}
+function pack(){return {v:2,tasks:tasks.map(t=>({...t,due:t.due.toISOString()})),inbox,rDone,BS,id,laundry,GOALS,MT,WT,refl,feedDone,syncUrls,act}}
+function unpack(o){tasks=(o.tasks||[]).map(t=>({...t,due:new Date(t.due)}));inbox=o.inbox||[];rDone=o.rDone||{};if(o.BS)BS.splice(0,BS.length,...o.BS);id=o.id||id;laundry=o.laundry||[];GOALS=o.GOALS||[];MT=Array.isArray(o.MT)&&typeof o.MT[0]!=='number'?o.MT:[];WT=o.WT||[];refl=o.refl||[];feedDone=o.feedDone||{};syncUrls=o.syncUrls||{};act=o.act||[]}
 function persist(){if(!sb||loading)return;const js=JSON.stringify(pack());if(js===lastSaved)return;clearTimeout(saveT_);saveT_=setTimeout(async()=>{const d=JSON.parse(js);d.cid=CID;const{error}=await sb.from('tm_state').upsert({id:STATE,data:d,updated_at:new Date().toISOString()});if(error)toast('Save failed: '+error.message);else lastSaved=js},500)}
 const STATE='online-revenue-v2';let pendingRemote=null;
 function typing(){const a=document.activeElement;return a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)}
-function applyRemote(){if(!pendingRemote)return;if(typing()||document.getElementById('m').classList.contains('on'))return setTimeout(applyRemote,1500);loading=true;unpack(pendingRemote);lastSaved=JSON.stringify(pack());loading=false;pendingRemote=null;render()}
+function applyRemote(){if(!pendingRemote)return;if(typing()||document.getElementById('m').classList.contains('on'))return setTimeout(applyRemote,1500);loading=true;unpack(pendingRemote);seenIds=null;lastSaved=JSON.stringify(pack());loading=false;pendingRemote=null;render()}
 async function boot(){if(!CFG.supabaseUrl)return;await new Promise(r=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';s.onload=r;document.head.appendChild(s)});
  const isBS=location.search.includes('bs=1');sb=supabase.createClient(CFG.supabaseUrl,CFG.supabaseKey,{auth:{detectSessionInUrl:!isBS}});bsb=supabase.createClient(CFG.bsUrl,CFG.bsKey,{auth:{storageKey:'bs-tasks-auth',detectSessionInUrl:isBS}});if(isBS){await bsb.auth.getSession();history.replaceState(null,'',location.pathname+'#bs')}let{data:{session}}=await sb.auth.getSession();
  if(!session){document.querySelectorAll('nav a,.who').forEach(e=>e.style.display='none');window.onhashchange=null;document.getElementById('v').innerHTML=`<div class="card" style="max-width:420px"><h3>Sign in</h3><p class="src">Team emails only. You get a one-time login link.</p><input id="em" placeholder="you@burgersinghonline.com"><div class="right"><button class="btn p" onclick="login()">Send link</button></div></div>`;return}
  sb._ok=1;const em=session.user.email;if(!CFG.team.includes(em)){document.getElementById('v').innerHTML='<div class="card">Not on the Online Revenue team list.</div>';return}
- document.getElementById('me').value=em.startsWith('ashok')?'Ashok':em.startsWith('gyanendra')?'Gyanendra':'Narendra';if(!em.startsWith('narendrap'))document.getElementById('me').disabled=true;
+ LOGGED=em.startsWith('ashok')?'Ashok':em.startsWith('gyanendra')?'Gyanendra':'Narendra';document.getElementById('me').value=em.startsWith('ashok')?'Ashok':em.startsWith('gyanendra')?'Gyanendra':'Narendra';if(!em.startsWith('narendrap'))document.getElementById('me').disabled=true;
  loading=true;let{data}=await sb.from('tm_state').select('data').eq('id',STATE).maybeSingle();
  if(data)unpack(data.data);else{const old=(await sb.from('tm_state').select('data').eq('id','online-revenue').maybeSingle()).data;
   if(old){const o=old.data;tasks=(o.tasks||[]).filter(t=>t.st==='done').map(t=>({...t,due:new Date(t.due)}));if(o.BS)BS.splice(0,BS.length,...o.BS);rDone=o.rDone||{};id=o.id||id}}
@@ -300,7 +310,17 @@ function addWT(wk){modal(`<h3>New weekly target</h3><label>Outcome for this week
  <div class="row"><div><label>Owner</label><select id="wto">${PEOPLE.map(p=>`<option ${p===me()?'selected':''}>${p}</option>`)}</select></div><div><label>Monthly target</label><select id="wtm"><option value="">None</option>${MT.filter(m=>m.m===TODAY.toISOString().slice(0,7)).map(m=>`<option value="${m.id}">${esc(m.t).slice(0,40)}</option>`)}</select></div></div>
  <div class="right"><button class="btn" onclick="close_()">Cancel</button><button class="btn p" onclick="saveWT('${wk}')">Save</button></div>`);setTimeout(()=>document.getElementById('wtt').focus(),50)}
 function saveWT(wk){const v=x=>document.getElementById(x).value;if(!v('wtt').trim())return;WT.push({id:uid(),w:wk,t:v('wtt'),o:v('wto'),mt:v('wtm'),done:false});close_();render()}
-function togWT(i){const w=WT.find(x=>x.id===i);w.done=!w.done;render()}
+function togWT(i){const w=WT.find(x=>x.id===i);if(!ownerOK(w.o,'this target')){render();return}if(w.done){snap();w.done=false;render();return toast('Reopened',1)}render();
+ modal(`<h3>Close weekly target</h3><p><b>${esc(w.t)}</b></p>
+ <label>Result achieved (what actually happened)</label><input id="wr" placeholder="e.g. Momo combo live in 18/20 stores">
+ <div class="row"><div><label>Verdict</label><select id="wv"><option value="">—</option><option>Scale</option><option>Retest</option><option>Stop</option></select></div><div><label>Learning (1–2 lines)</label><input id="wl"></div></div>
+ <div class="row3"><div><label>Sales Δ</label><input id="wsa" placeholder="+5%"></div><div><label>Margin Δ</label><input id="wma"></div><div><label>Funnel Δ</label><input id="wfu"></div></div>
+ <label>Proof / attachment link (optional)</label><input id="wat" placeholder="https://…">
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="wp" style="width:auto"> Presence only (no impact to record)</label>
+ <div class="right"><button class="btn" onclick="close_()">Cancel</button><button class="btn p" onclick="closeWT('${i}')">Close target</button></div>`)}
+function closeWT(i){const w=WT.find(x=>x.id===i),v=k=>document.getElementById(k).value.trim(),pres=document.getElementById('wp').checked;
+ if(!v('wr'))return toast('Write the result achieved');if(!pres&&!(v('wv')&&v('wl')))return toast('Add Verdict + Learning, or tick Presence only');
+ snap();Object.assign(w,{done:true,doneAt:new Date().toISOString(),res:v('wr'),card:pres?null:{v:v('wv'),l:v('wl'),sales:v('wsa'),margin:v('wma'),funnel:v('wfu')},att:v('wat')});logAct(`closed weekly target "${w.t}": ${w.res}`);close_();render();toast('Weekly target closed',1)}
 function delWT(i){WT=WT.filter(x=>x.id!==i);render()}
 function reflCard(){const dk=TODAY.toISOString().slice(0,10),r=refl.find(x=>x.d===dk&&x.o===me())||{},fri=TODAY.getDay()===5;
  const doneToday=tasks.filter(t=>t.st==='done'&&t.o===me()&&(t.doneAt||'').slice(0,10)===dk).length;
@@ -358,10 +378,11 @@ function mailTask(k,who){const m=mailRows().find(x=>x.k===k);if(!m)return;const 
  <div class="row"><div><label>Goal</label><select id="mt_g"><option value="">None</option>${GOALS.map(g=>`<option value="${g.id}">${g.id} ${esc(g.t).slice(0,30)}</option>`)}</select></div>
  <div><label>Type</label><select id="mt_y">${['Reply','Share data','Read only','Delegate'].map(x=>`<option ${x===(who?'Delegate':m.type)?'selected':''}>${x}</option>`)}</select></div></div>
  <label>Note (optional)</label><input id="mt_n" placeholder="What exactly to send / reply">
- <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mt_p" style="width:auto" ${m.type!=='Share data'?'checked':''}> Presence only (no Impact Card)</label>
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mt_p" style="width:auto" ${m.type!=='Share data'?'checked':''}> Presence only (no Impact Card needed)</label>
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="mt_a" style="width:auto" ${m.type==='Share data'?'checked':''}> 📎 Attachment required to close</label>
  <div class="right"><button class="btn" onclick="close_()">Cancel</button><button class="btn p" onclick="mailSave('${k}')">Create task</button></div>`)}
 function mailSave(k){const m=mailRows().find(x=>x.k===k);const v=x=>document.getElementById(x).value;if(!v('mt_t').trim())return;const o=v('mt_o');
- const t=T(v('mt_t'),o,v('mt_g')||null,v('mt_c'),v('mt_d'),{src:'Gmail · '+v('mt_y'),presence:document.getElementById('mt_p').checked,note:v('mt_n'),att:[{n:'Mail thread',u:m?m.link:''}]});
+ const t=T(v('mt_t'),o,v('mt_g')||null,v('mt_c'),v('mt_d'),{src:'Gmail · '+v('mt_y'),presence:document.getElementById('mt_p').checked,needAtt:document.getElementById('mt_a').checked,note:v('mt_n'),att:[{n:'Mail thread',u:m?m.link:''}]});
  close_();if(me()!=='Narendra'&&o!==me())inbox.push({id:Date.now(),t:t.t,o,c:t.c,due:v('mt_d'),src:'Team ('+me()+')',why:'From mail, added by '+me()});else tasks.push(t);
  feedDone[k]=1;toast(o!==me()?'Task created for '+o:'Added to your tasks');render()}
 function meetCard(){const M=meetsToday();if(!sb)return '<div class="empty">Your Google Calendar meetings show here once the sync script is set up.</div>';
@@ -373,49 +394,81 @@ async function doRestore(){const d=window._rd;close_();if(sb)await sb.from('tm_s
 function restoreFile(inp){const f=inp.files[0];if(!f)return;f.text().then(t=>{try{confirmRestore(JSON.parse(t),f.name)}catch(e){toast('Not a valid backup file')}})}
 let HIST=[];async function loadHist(){const{data,error}=await sb.from('tm_state_history').select('id,saved_at,data').eq('state_id',STATE).order('saved_at',{ascending:false}).limit(200);if(error)return toast(error.message);HIST=data||[];
  document.getElementById('hist').innerHTML=HIST.length?`<table><tr><th>Saved at</th><th>Tasks</th><th></th></tr>${HIST.map((h,i)=>`<tr><td>${new Date(h.saved_at).toLocaleString('en-IN')}</td><td>${(h.data.tasks||[]).length}</td><td>${me()==='Narendra'?`<button class="btn s" onclick="confirmRestore(HIST[${i}].data,'snapshot of '+new Date(HIST[${i}].saved_at).toLocaleString('en-IN'))">Restore</button>`:''}</td></tr>`).join('')}</table>`:'<div class="empty">No snapshots yet (first one appears after your next save).</div>'}
-function render(){if(sb&&!sb._ok)return;persist();const v=(location.hash||'#today').slice(1);document.getElementById('v').innerHTML=(V[v]||V.today)();
+let seenIds=null;function trackNew(){if(!seenIds){seenIds=new Set(tasks.map(t=>t.id));return}tasks.forEach(t=>{if(!seenIds.has(t.id)){seenIds.add(t.id);if(t.st!=='done')logAct(`added "${t.t}"${t.o!==me()?' for '+t.o:''}`)}})}
+function render(){if(sb&&!sb._ok)return;if(!loading)trackNew();persist();const v=(location.hash||'#today').slice(1);document.getElementById('v').innerHTML=(V[v]||V.today)();
  document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));document.getElementById('ib').textContent=(inbox.length+mailRows().length)||'';document.getElementById('lb').textContent=laundry.filter(x=>!x.parked).length||'';document.getElementById('bsb').textContent=BS.filter(x=>x.bsSt!=='Done').length}
-function toast(s){const e=document.getElementById('toast');e.textContent=s;e.style.display='block';setTimeout(()=>e.style.display='none',2200)}
+let toastT=null;function toast(s,undo){const e=document.getElementById('toast');e.innerHTML=esc(s)+(undo&&undoState?' <a href="#" style="color:#ffb380;margin-left:10px;font-weight:600" onclick="event.preventDefault();doUndo()">UNDO</a>':'');e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',undo?6000:2200)}
+function snap(msg){undoState=JSON.stringify(pack());undoMsg=msg||''}
+function doUndo(){if(!undoState)return;loading=true;unpack(JSON.parse(undoState));loading=false;undoState=null;document.getElementById('toast').style.display='none';render();toast('Undone')}
+function logAct(txt){act.unshift({at:new Date().toISOString(),by:me(),txt});if(act.length>300)act.length=300}
+function nextDue(t){const x=new Date(t.due);if(t.rep==='daily')x.setDate(x.getDate()+1);else if(t.rep==='weekly')x.setDate(x.getDate()+7);else x.setMonth(x.getMonth()+1);return x.toISOString().slice(0,10)}
+let LOGGED=null;const actor=()=>LOGGED||me();
+function ownerOK(o,what){if(o===actor())return true;toast(`Only ${o} can close ${what||'this task'}. You can post an update or reassign it.`);return false}
+const closable=t=>!!((t.presence||(t.card&&t.card.v&&t.card.l))&&(!t.needAtt||(t.att||[]).length));
+function onClosed(t){logAct(`closed "${t.t}"${t.o!==me()?' ('+t.o+')':''}`);if(t.rep){const n=T(t.t,t.o,t.g,t.c,nextDue(t),{src:t.src,rep:t.rep,presence:t.presence,needAtt:t.needAtt,note:t.note,cl:(t.cl||[]).map(x=>({t:x.t,d:false}))});tasks.push(n)}}
+function bulkDo(a){if(!sel.size)return toast('Select tasks first');snap();const ids=[...sel];
+ if(a==='date'){const v=document.getElementById('bkd').value;if(!v)return toast('Pick a date');ids.forEach(i=>{tasks.find(t=>t.id===i).due=d(v)})}
+ if(a==='owner'){const v=document.getElementById('bko').value;ids.forEach(i=>{tasks.find(t=>t.id===i).o=v})}
+ if(a==='close'){let sk=0;ids.forEach(i=>{const t=tasks.find(x=>x.id===i);if(!closable(t)||t.o!==actor()){sk++;return}t.st='done';t.doneAt=new Date().toISOString();onClosed(t)});if(sk){sel.clear();render();return toast(sk+' skipped: only the owner can close, with Impact Card + attachment.',1)}}
+ if(a==='del'){tasks=tasks.filter(t=>!sel.has(t.id));logAct('deleted '+ids.length+' tasks')}
+ sel.clear();render();toast(ids.length+' tasks updated',1)}
+function snoozeMenu(i){const t=tasks.find(x=>x.id===i);const tm=new Date(TODAY);tm.setDate(tm.getDate()+1);const nm=new Date(TODAY);nm.setDate(nm.getDate()+((8-nm.getDay())%7||7));const nw=new Date(t.due<TODAY?TODAY:t.due);nw.setDate(nw.getDate()+7);
+ const o=(l,dt)=>`<button class="btn" onclick="snoozeTo(${i},'${dt.toISOString().slice(0,10)}')">${l} · ${fmt(dt)}</button>`;
+ modal(`<h3>Snooze: ${esc(t.t)}</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${o('Tomorrow',tm)}${o('Next Monday',nm)}${o('+1 week',nw)}</div><div class="right"><button class="btn" onclick="close_()">Cancel</button></div>`)}
+function snoozeTo(i,dt){snap();const t=tasks.find(x=>x.id===i);t.due=d(dt);close_();render();toast('Snoozed to '+fmt(t.due),1)}
 function modal(h){document.getElementById('mb').innerHTML=h;document.getElementById('m').classList.add('on')}
 function close_(){document.getElementById('m').classList.remove('on')}
-document.getElementById('m').onclick=e=>{if(e.target.id==='m')close_()};
-function done(i){const t=tasks.find(x=>x.id===i);
- if(t.needAtt&&!t.att.length){toast('Attachment required before closing');return detail(i)}
- if(t.presence||t.card){t.st='done',t.doneAt=new Date().toISOString();toast('Closed'+(t.src==='BS Tasks'?' · will mark Done in BS Tasks':''));return render()}
+document.getElementById('m').onclick=e=>{if(e.target.id!=='m')return;const filled=[...document.querySelectorAll('#mb input:not([type=checkbox]):not([type=hidden]):not([type=date]):not([type=number]),#mb textarea')].some(x=>x.value.trim()&&x.defaultValue!==x.value);if(filled)return toast('Click Save or Cancel (unsaved text)');close_()};
+function done(i){const t=tasks.find(x=>x.id===i);if(!ownerOK(t.o))return;
+  if(closable(t)){snap();t.st='done',t.doneAt=new Date().toISOString();onClosed(t);render();return toast('Closed',1)}
  detail(i,true)}
 function detail(i,closing){const t=tasks.find(x=>x.id===i),c=t.card||{};
- modal(`<h3>${closing?'Close: ':''}${t.t}</h3>${t.note?`<div class="src">Note: ${esc(t.note)}</div>`:''}
+ modal(`<h3>${closing?'Close task':'Task'}</h3><input id="dt" value="${esc(t.t)}" style="font-weight:600;font-size:15px">
+ <div class="row"><div><label>Goal</label><select id="dg"><option value="">None</option>${GOALS.map(g=>`<option value="${g.id}" ${g.id===t.g?'selected':''}>${g.id} ${esc(g.t).slice(0,30)}</option>`)}</select></div><div><label>Repeat</label><select id="drp">${[['','No repeat'],['daily','Daily'],['weekly','Weekly'],['monthly','Monthly']].map(([v,l])=>`<option value="${v}" ${v===(t.rep||'')?'selected':''}>${l}</option>`)}</select></div></div>
+ <label>Notes</label><textarea id="dnote" rows="2">${esc(t.note||'')}</textarea>
+ <div class="row"><div><label>⏳ Waiting on (person / team)</label><input id="dw" value="${esc(t.wait||'')}" placeholder="e.g. Swiggy, Bhargav, franchisee"></div><div><label>Follow-up date</label><input id="dfu" type="date" value="${t.fu||''}"></div></div>
  <div class="row3"><div><label>Owner</label><select id="do">${PEOPLE.map(p=>`<option ${p===t.o?'selected':''}>${p}</option>`)}</select></div><div><label>Due</label><input id="dd" type="date" value="${t.due.toISOString().slice(0,10)}"></div>
  <div><label>Priority</label><select id="dc">${Object.keys(CAT).map(k=>`<option value="${k}" ${k===t.c?'selected':''}>${CAT[k][0]}</option>`)}</select></div></div>
- <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dp" style="width:auto" ${t.presence?'checked':''}> Presence only (no Impact Card)</label>
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dp" style="width:auto" ${t.presence?'checked':''}> Presence only (no Impact Card needed)</label>
  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="dn" style="width:auto" ${t.needAtt?'checked':''}> 📎 Attachment required to close</label>
- <h3 style="margin-top:16px;font-size:14px">Attachments (${t.att.length})</h3>
+ <h3 style="margin-top:16px;font-size:14px">Checklist ${(t.cl||[]).length?`(${t.cl.filter(x=>x.d).length}/${t.cl.length})`:''}</h3>
+ ${(t.cl||[]).map((x,k)=>`<div class="meta" style="font-size:13px;align-items:center"><input type="checkbox" style="width:auto" ${x.d?'checked':''} onchange="clTog(${i},${k})"> <span style="${x.d?'text-decoration:line-through;color:#999':''}">${esc(x.t)}</span> <a href="#" onclick="event.preventDefault();clDel(${i},${k})">✕</a></div>`).join('')}
+ <div class="row"><input id="dcl" placeholder="Add a step and press Enter" onkeydown="if(event.key==='Enter')clAdd(${i})"><div><button class="btn s" onclick="clAdd(${i})">+ Step</button></div></div>
+ <h3 style="margin-top:16px;font-size:14px">Updates</h3>
+ ${(t.log||[]).slice().reverse().map(x=>`<div class="src" style="font-size:12px;margin:3px 0"><b>${x.by}</b> · ${new Date(x.at).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}: ${esc(x.txt)}</div>`).join('')||'<div class="empty">No updates yet</div>'}
+ <div class="row"><input id="dlog" placeholder="e.g. Swiggy replied, waiting on SOA" onkeydown="if(event.key==='Enter')logAdd(${i})"><div><button class="btn s" onclick="logAdd(${i})">Post update</button></div></div>
+ <h3 style="margin-top:16px;font-size:14px">Attachments (${t.att.length})${t.needAtt?' · required to close':''}</h3>
  ${t.att.map((a,k)=>`<div class="meta" style="font-size:13px">📎 <a href="${a.u}" target="_blank" rel="noopener">${a.n}</a> <a href="#" onclick="event.preventDefault();rmAtt(${i},${k})">remove</a></div>`).join('')||'<div class="empty">None yet</div>'}
  <div class="row"><input id="al" placeholder="Paste Drive / Sheet link"><div style="display:flex;gap:6px"><button class="btn s" onclick="addLink(${i})">Add link</button><label class="btn s" style="margin:0;color:var(--ink)">Upload file<input type="file" style="display:none" onchange="addFile(${i},this)"></label></div></div>
- <h3 style="margin-top:16px;font-size:14px">Impact Card ${t.presence?'(not needed)':''}</h3>
+ <h3 style="margin-top:16px;font-size:14px">Impact Card ${t.presence?'(not needed)':'(required to close)'}</h3>
  <div class="src">Fill it any time: when you start (hypothesis, stores, start date) and when you close (results, verdict).</div>
  <label>Hypothesis / what we changed</label><input id="ih" value="${c.h||''}">
  <div class="row"><div><label>Platform</label><select id="ip">${['Zomato','Swiggy','Toing','Ownly','All'].map(x=>`<option ${x===c.p?'selected':''}>${x}</option>`)}</select></div><div><label>Stores</label><input id="is" value="${c.stores||''}" placeholder="e.g. NCR COCO / 39 stores"></div></div>
  <div class="row"><div><label>Start</label><input id="isd" type="date" value="${c.s||''}"></div><div><label>End</label><input id="ied" type="date" value="${c.e||''}"></div></div>
  <div class="row3"><div><label>Sales Δ</label><input id="isa" value="${c.sales||''}" placeholder="+5%"></div><div><label>Margin Δ</label><input id="ima" value="${c.margin||''}" placeholder="+1pp"></div><div><label>Funnel Δ</label><input id="ifu" value="${c.funnel||''}" placeholder="C2O +2pp"></div></div>
  <div class="row"><div><label>Verdict</label><select id="iv"><option value="">—</option>${['Scale','Retest','Stop'].map(x=>`<option ${x===c.v?'selected':''}>${x}</option>`)}</select></div><div><label>Learning (1–2 lines)</label><input id="il" value="${c.l||''}"></div></div>
- <div class="right"><button class="btn" onclick="saveD(${i},false)">Save</button><button class="btn p" onclick="saveD(${i},true)">Save & close task</button></div>`)}
+ <div class="right"><button class="btn" style="margin-right:auto;color:var(--L)" onclick="delTask(${i})">🗑 Delete</button><button class="btn" onclick="saveD(${i},false)">Save</button>${t.o===actor()?`<button class="btn p" onclick="saveD(${i},true)">Save & close task</button>`:`<span class="src" style="align-self:center">Only ${t.o} can close this</span>`}</div>`)}
+function clAdd(i){const v=document.getElementById('dcl').value.trim();if(!v)return;readD(i);const t=tasks.find(x=>x.id===i);(t.cl=t.cl||[]).push({t:v,d:false});detail(i);setTimeout(()=>document.getElementById('dcl').focus(),30)}
+function clTog(i,k){readD(i);const t=tasks.find(x=>x.id===i);t.cl[k].d=!t.cl[k].d;detail(i)}
+function clDel(i,k){readD(i);tasks.find(x=>x.id===i).cl.splice(k,1);detail(i)}
+function logAdd(i){const v=document.getElementById('dlog').value.trim();if(!v)return;readD(i);const t=tasks.find(x=>x.id===i);(t.log=t.log||[]).push({at:new Date().toISOString(),by:me(),txt:v});logAct(`updated "${t.t}": ${v}`);detail(i)}
 function readD(i){const t=tasks.find(x=>x.id===i),g=k=>document.getElementById(k).value;
+ if(g('dt').trim())t.t=g('dt').trim();t.g=g('dg')||null;t.rep=g('drp');t.note=g('dnote');t.wait=g('dw').trim();t.fu=g('dfu');
  t.o=g('do');t.due=d(g('dd'));t.c=g('dc');t.presence=document.getElementById('dp').checked;t.needAtt=document.getElementById('dn').checked;
  const c={h:g('ih'),p:g('ip'),stores:g('is'),s:g('isd'),e:g('ied'),sales:g('isa'),margin:g('ima'),funnel:g('ifu'),v:g('iv'),l:g('il')};
  if(c.h||c.stores||c.v||c.l)t.card=c;return t}
-function saveD(i,closeIt){const t=readD(i);
- if(closeIt){if(t.needAtt&&!t.att.length)return toast('Add an attachment first: this task needs one to close');
-  if(!t.presence&&!(t.card&&t.card.v&&t.card.l))return toast('Add Verdict + Learning, or tick Presence only');
+function delTask(i){const t=tasks.find(x=>x.id===i);modal(`<h3>Delete this task?</h3><p><b>${esc(t.t)}</b></p><p class="kl">Use this for tasks added by mistake. To finish a task, close it instead. (Deleted tasks can still be recovered from Backup → snapshots for 30 days.)</p><div class="right"><button class="btn" onclick="detail(${i})">Cancel</button><button class="btn p" style="background:var(--L);border-color:var(--L)" onclick="snap();logAct('deleted &quot;'+tasks.find(x=>x.id===${i}).t.replace(/&quot;/g,'')+'&quot;');tasks=tasks.filter(x=>x.id!==${i});close_();render();toast('Task deleted',1)">Delete</button></div>`)}
+function saveD(i,closeIt){const o0=tasks.find(x=>x.id===i).o;if(closeIt&&!ownerOK(o0))return;snap();const t=readD(i);
+ if(closeIt){if(t.o!==o0){t.o=o0;return toast('Reassign and close are separate steps: save the new owner first')}if(!t.presence&&!(t.card&&t.card.v&&t.card.l))return toast('Add Verdict + Learning, or tick Presence only');if(t.needAtt&&!t.att.length)return toast('This task needs an attachment to close');
   t.st='done',t.doneAt=new Date().toISOString();const bx=BS.find(y=>y.t.toLowerCase()===t.t.toLowerCase());if(bx){bx.bsSt='Done';bx.sync='Queued → BS Tasks (awaiting API)'}if(t.card)impacts.unshift({t:t.t,p:t.card.p,stores:t.card.stores||'-',s:t.card.s||'-',e:t.card.e||'-',sales:t.card.sales||'-',margin:t.card.margin||'-',funnel:t.card.funnel||'-',v:t.card.v,l:t.card.l,att:t.att.length});
-  toast('Closed'+(t.card?' + impact saved':'')+(t.src==='BS Tasks'?' · will mark Done in BS Tasks':''))}else toast('Saved');
- close_();render()}
+  onClosed(t);close_();render();toast('Closed'+(t.card?' + impact saved':''),1);return}
+ close_();render();toast('Saved',1)}
 function addLink(i){const u=document.getElementById('al').value.trim();if(!u)return;readD(i);const t=tasks.find(x=>x.id===i);t.att.push({n:u.replace(/^https?:\/\//,'').slice(0,45),u});detail(i)}
 function addFile(i,inp){const f=inp.files[0];if(!f)return;readD(i);tasks.find(x=>x.id===i).att.push({n:f.name,u:URL.createObjectURL(f)});detail(i)}
 function rmAtt(i,k){readD(i);tasks.find(x=>x.id===i).att.splice(k,1);detail(i)}
 function bsImport(b){const x=BS.find(y=>y.bid===b);wipCheck(x.o,()=>{tasks.push(T(x.t,x.o,null,'R',x.due,{src:'BS Tasks',bid:b}));toast('Imported → '+x.o+'\'s list');render()})}
-function bsDone(b){const x=BS.find(y=>y.bid===b),t=tasks.find(z=>z.t.toLowerCase()===x.t.toLowerCase()&&z.st!=='done');
- if(t){if(t.needAtt&&!t.att.length||(!t.presence&&!t.card)){toast('Close it here first (Impact Card / attachment)');return detail(t.id,true)}}
+function bsDone(b){const xx=BS.find(y=>y.bid===b);if(xx&&!ownerOK(xx.o))return;const x=xx,t=tasks.find(z=>z.t.toLowerCase()===x.t.toLowerCase()&&z.st!=='done');
+ if(t){if(!closable(t)){toast('Close it here first (Impact Card / attachment)');return detail(t.id,true)}}
  x.bsSt='Done';x.sync='Queued → BS Tasks (awaiting API)';bsPush(x.bid).then(ok=>{if(ok){x.sync='Synced to BS Tasks';render()}});if(t)t.st='done';toast('Marked done · queued for BS Tasks');render()}
 function dump(){const v=document.getElementById('ld').value.split('\n').map(x=>x.trim()).filter(Boolean);if(!v.length)return;v.forEach(t=>laundry.push({id:Date.now()+Math.random(),t,by:me(),at:new Date().toISOString().slice(0,10)}));toast(v.length+' added to laundry');render()}
 function park(i,v){laundry.find(x=>x.id===i).parked=v;render()}
@@ -428,26 +481,26 @@ function promote(i){const x=laundry.find(y=>y.id===i),s=suggest(x);
 function doPromote(i){const g=k=>document.getElementById(k).value;const v={t:g('pt'),o:g('po'),gl:g('pg'),c:g('pc'),du:g('pd')};close_();
  wipCheck(v.o,()=>{tasks.push(T(v.t,v.o,v.gl,v.c,v.du,{src:'Laundry list'}));laundry=laundry.filter(y=>y.id!==i);toast('Promoted → '+v.o);render()})}
 function setAct(k,v){MT[k].p=Math.max(0,Math.min(100,+v||0));render()}
-function reopen(i){const t=tasks.find(x=>x.id===i);t.st='todo';delete t.doneAt;delete t.dropped;toast('Reopened');render()}
+function reopen(i){const t=tasks.find(x=>x.id===i);if(t.o!==actor())return toast('Only '+t.o+' can reopen this task');t.st='todo';delete t.doneAt;delete t.dropped;toast('Reopened');render()}
 function bump(i,v){const t=tasks.find(x=>x.id===i);t.boost+=v;render()}
-function moveTo(i,dt){const t=tasks.find(x=>x.id===i);if(!t)return;if(dt==='later'){const x=new Date(TODAY);x.setDate(x.getDate()+7);t.due=d(x.toISOString().slice(0,10))}else if(dt)t.due=d(dt);toast('Moved to '+fmt(t.due));render()}
+function moveTo(i,dt){const t=tasks.find(x=>x.id===i);if(!t)return;snap();if(dt==='later'){const x=new Date(TODAY);x.setDate(x.getDate()+7);t.due=d(x.toISOString().slice(0,10))}else if(dt)t.due=d(dt);render();toast('Moved to '+fmt(t.due),1)}
 function wipCheck(o,then){return then();const a=open().filter(t=>t.o===o);if(a.length<WIP)return then();
  modal(`<h3>${o} already has ${a.length} open tasks (limit ${WIP})</h3><p class="src">Drop or re-date one before adding more.</p>
  ${a.sort((x,y)=>score(x)-score(y)).map(t=>`<div class="task"><div class="t"><div class="ti">${t.t}</div><div class="meta">${dueTxt(t)} · score ${score(t)}</div></div><button class="btn s" onclick="wipAct(${t.id},'drop')">Drop</button> <button class="btn s" onclick="wipAct(${t.id},'later')">+7 days</button></div>`).join('')}
  <div class="right"><button class="btn" onclick="close_()">Cancel</button></div>`);window._wipThen=then;window._wipO=o}
 function wipAct(i,a){const t=tasks.find(x=>x.id===i);if(a==='drop')t.st='done',t.dropped=1;else{const x=new Date(t.due<TODAY?TODAY:t.due);x.setDate(x.getDate()+7);t.due=d(x.toISOString().slice(0,10))}
  if(a==='drop'&&open().filter(t=>t.o===window._wipO).length<WIP){close_();window._wipThen()}else if(a==='later'){toast('Re-dated: still '+open().filter(t=>t.o===window._wipO).length+' open. Drop one to add.');wipCheck(window._wipO,window._wipThen)}else wipCheck(window._wipO,window._wipThen)}
-function approve(i){const x=inbox.find(y=>y.id===i);wipCheck(x.o,()=>{tasks.push(T(x.t,x.o,null,x.c,x.due,{src:x.src,presence:!!x.presence}));inbox=inbox.filter(y=>y.id!==i);toast('Approved → added to '+x.o);render()})}
+function approve(i){const x=inbox.find(y=>y.id===i);wipCheck(x.o,()=>{tasks.push(T(x.t,x.o,null,x.c,x.due,{src:x.src,presence:!!x.presence,needAtt:!!x.needAtt}));inbox=inbox.filter(y=>y.id!==i);toast('Approved → added to '+x.o);render()})}
 function reject(i){inbox=inbox.filter(y=>y.id!==i);toast('Rejected');render()}
 function addTask(){modal(`<h3>${me()==='Narendra'?'New task':'Suggest a task (needs Narendra\'s approval)'}</h3><label>Task</label><input id="nt">
  <div class="row"><div><label>Owner</label><select id="no">${PEOPLE.map(p=>`<option ${p===me()?'selected':''}>${p}</option>`)}</select></div><div><label>Goal</label><select id="ng"><option value="">None</option>${GOALS.map(g=>`<option>${g.id}</option>`)}</select></div></div>
  <div class="row"><div><label>Priority</label><select id="nc"><option value="L">Leadership ask</option><option value="R">Revenue impact</option><option value="P">Platform deadline</option><option value="C">Store crisis</option></select></div><div><label>Due</label><input id="nd" type="date" value="${TODAY.toISOString().slice(0,10)}"></div></div>
- <label><input type="checkbox" id="np" style="width:auto"> Presence only (no Impact Card needed)</label>
- <label><input type="checkbox" id="na" style="width:auto"> 📎 Attachment required to close</label>
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="np" style="width:auto"> Presence only (no Impact Card needed)</label>
+ <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="na" style="width:auto"> 📎 Attachment required to close</label>
  <div class="right"><button class="btn" onclick="close_()">Cancel</button><button class="btn p" onclick="saveT()">Save</button></div>`)}
 function saveT(){const g=k=>document.getElementById(k);if(!g('nt').value)return;const v={t:g('nt').value,o:g('no').value,gl:g('ng').value||null,c:g('nc').value,du:g('nd').value,p:g('np').checked,a:g('na').checked};close_();
- if(me()==='Narendra')wipCheck(v.o,()=>{tasks.push(T(v.t,v.o,v.gl,v.c,v.du,{src:'Self',presence:v.p,needAtt:v.a}));toast('Added');render()});
- else{inbox.push({id:Date.now(),t:v.t,o:v.o,c:v.c,due:v.du,src:'Team ('+me()+')',why:'Added by '+me(),presence:v.p});toast('Sent to Narendra for approval');render()}}
+ if(me()==='Narendra'||v.o===me())wipCheck(v.o,()=>{tasks.push(T(v.t,v.o,v.gl,v.c,v.du,{src:'Self',presence:v.p,needAtt:v.a}));toast('Added');render()});
+ else{inbox.push({id:Date.now(),t:v.t,o:v.o,c:v.c,due:v.du,src:'Team ('+me()+')',why:'Added by '+me()+' for '+v.o,presence:v.p,needAtt:v.a});toast('Assigned to '+v.o+': sent to Narendra for approval');render()}}
 function filt(q){q=q.toLowerCase();document.querySelectorAll('#it tr').forEach((r,i)=>{if(i)r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'})}
 document.getElementById('me').onchange=render;document.getElementById('mo').onchange=e=>{mineOnly=e.target.checked;render()};window.onhashchange=render;render();boot();
 </script>
